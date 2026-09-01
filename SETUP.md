@@ -101,10 +101,14 @@ app is open.
 
 ## Known gotchas
 
-- **`screen_brightness` API drift.** Not currently an issue: the pubspec pins
-  `^1.0.1` and resolves to 1.0.1, where `setScreenBrightness` still exists.
-  It was renamed in 2.x — so if you ever relax that constraint, change the one
-  line in `_applyBrightness()` to `setApplicationScreenBrightness(v)`.
+- **`screen_brightness` API drift — this one bit, and is now fixed.** The
+  original `^1.0.1` pin could not build at all: `screen_brightness_android`
+  1.0.1 compiles against `android-31`, while the AndroidX libraries it pulls
+  in now require compileSdk 33–34+, so `assembleRelease` failed. The pubspec
+  is on `^2.1.11` (compiles against 36), and `_applyBrightness()` accordingly
+  calls `setApplicationScreenBrightness(v)` — `setScreenBrightness` still
+  exists in 2.x but is `@Deprecated`, which is enough to fail `flutter analyze`.
+  Do not pin this back to 1.x.
 - **Release APK is signed with the debug key.** That is what `flutter create`
   sets up, and it is fine for sideloading onto your own phone. It is not
   suitable for the Play Store.

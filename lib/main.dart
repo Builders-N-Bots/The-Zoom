@@ -158,7 +158,7 @@ class _MagnifierPageState extends State<MagnifierPage>
 
   Future<void> _applyBrightness(double v) async {
     try {
-      await ScreenBrightness().setScreenBrightness(v);
+      await ScreenBrightness().setApplicationScreenBrightness(v);
     } catch (_) {
       // plugin unavailable on some ROMs — fail quietly
     }
