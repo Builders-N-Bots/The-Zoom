@@ -285,7 +285,7 @@ class _MagnifierPageState extends State<MagnifierPage>
   Widget _controls() {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      color: Colors.black.withOpacity(0.55),
+      color: const Color(0x8C000000), // black @ 55%
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

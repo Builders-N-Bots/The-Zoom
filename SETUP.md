@@ -1,5 +1,10 @@
 # Magnifier — setup & build (Galaxy S8, Android 9 / API 28)
 
+> **The project in this repo is already created and configured.** Steps 1–4
+> below are the original from-scratch notes, kept for reference, with
+> corrections marked. To build, jump to step 5 or just use the
+> `Build APK` GitHub Actions workflow.
+
 ## 1. Create the project
 
 ```bash
@@ -25,12 +30,17 @@ Open `android/app/build.gradle` (or `build.gradle.kts` on newer Flutter).
 
 Find the `defaultConfig` block and set:
 
-```gradle
-minSdkVersion 21
-targetSdkVersion 34
+```kotlin
+minSdk = 24
 ```
 
-- 21 is what the `camera` plugin needs; the S8 runs 28, so you're well clear.
+- **Corrected:** minSdk 21 does *not* work. `camera` pulls in
+  `camera_android_camerax`, which declares `minSdk = 23`, so 21 fails the
+  Android manifest merge before it compiles anything. This project uses 24
+  (Flutter's own default) — still far below the S8's API 28.
+- `targetSdk` and `compileSdk` are left at `flutter.targetSdkVersion` /
+  `flutter.compileSdkVersion`. Those track whatever Flutter's toolchain has
+  been tested against with this plugin set, which is safer than pinning 34.
 
 ## 4. Add permissions
 
@@ -91,10 +101,22 @@ app is open.
 
 ## Known gotchas
 
-- **`screen_brightness` API drift.** If the build errors on
-  `setScreenBrightness`, your plugin version renamed it — change that one line
-  in `_applyBrightness()` to `setApplicationScreenBrightness(v)`.
+- **`screen_brightness` API drift.** Not currently an issue: the pubspec pins
+  `^1.0.1` and resolves to 1.0.1, where `setScreenBrightness` still exists.
+  It was renamed in 2.x — so if you ever relax that constraint, change the one
+  line in `_applyBrightness()` to `setApplicationScreenBrightness(v)`.
+- **Release APK is signed with the debug key.** That is what `flutter create`
+  sets up, and it is fine for sideloading onto your own phone. It is not
+  suitable for the Play Store.
 - **Digital zoom is a crop.** Past ~3x on the S8 it gets soft. The Freeze
   button is the better move for detail: capture at 1–2x, then pinch the still.
 - **Camera restarts on resume.** Backgrounding the app disposes the camera
   (Android requires it); it re-initialises with your saved zoom on return.
+
+
+## Building without a local Android SDK
+
+Push to any branch and the `Build APK` workflow
+(`.github/workflows/build-apk.yml`) analyzes, tests and builds a release
+arm64 APK on GitHub's runners. Download it from the run's **Artifacts**
+section (`magnifier-release-apk`), copy it to the phone, and install.
