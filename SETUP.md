@@ -94,8 +94,10 @@ flutter build apk --release --target-platform android-arm64
 | Light | Torch on/off |
 | Freeze | Snaps a still and holds it — then pinch that still for extra zoom |
 | Brightness slider | App-level screen brightness |
+| Rotate | Turns the view 90° clockwise each tap (live and frozen) |
+| Hide | Hides the controls and system bars; the faint eye button top-right brings them back |
 
-Everything (zoom, torch, brightness, the frozen image) is written to
+Everything (zoom, torch, brightness, rotation, the frozen image) is written to
 `SharedPreferences` and restored on next launch. Screen stays awake while the
 app is open.
 

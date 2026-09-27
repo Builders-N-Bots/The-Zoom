@@ -51,18 +51,21 @@ class _MagnifierPageState extends State<MagnifierPage>
   bool _torch = false;
   double _brightness = 0.8;
   File? _frozen;
+  int _quarterTurns = 0; // view rotation, 0-3 x 90° clockwise
 
   // Runtime-only
   double _minZoom = 1.0;
   double _maxZoom = 4.0;
   double _baseZoom = 1.0;
   bool _ready = false;
+  bool _uiHidden = false;
   String? _error;
 
   static const _kZoom = 'zoom';
   static const _kTorch = 'torch';
   static const _kBrightness = 'brightness';
   static const _kFrozenPath = 'frozenPath';
+  static const _kTurns = 'quarterTurns';
 
   @override
   void initState() {
@@ -84,6 +87,7 @@ class _MagnifierPageState extends State<MagnifierPage>
     _zoom = p.getDouble(_kZoom) ?? 1.0;
     _torch = p.getBool(_kTorch) ?? false;
     _brightness = p.getDouble(_kBrightness) ?? 0.8;
+    _quarterTurns = p.getInt(_kTurns) ?? 0;
 
     final path = p.getString(_kFrozenPath);
     if (path != null && File(path).existsSync()) {
@@ -99,6 +103,7 @@ class _MagnifierPageState extends State<MagnifierPage>
     await p.setDouble(_kZoom, _zoom);
     await p.setBool(_kTorch, _torch);
     await p.setDouble(_kBrightness, _brightness);
+    await p.setInt(_kTurns, _quarterTurns);
     if (_frozen != null) {
       await p.setString(_kFrozenPath, _frozen!.path);
     } else {
@@ -194,6 +199,21 @@ class _MagnifierPageState extends State<MagnifierPage>
     }
   }
 
+  // ---------- view ----------
+
+  Future<void> _rotate() async {
+    setState(() => _quarterTurns = (_quarterTurns + 1) % 4);
+    await _save();
+  }
+
+  void _setUiHidden(bool hidden) {
+    setState(() => _uiHidden = hidden);
+    // hide the status/nav bars too, so the picture gets the whole screen
+    SystemChrome.setEnabledSystemUIMode(
+      hidden ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
   // ---------- lifecycle ----------
 
   @override
@@ -209,6 +229,7 @@ class _MagnifierPageState extends State<MagnifierPage>
     } else if (state == AppLifecycleState.resumed) {
       _initCamera();
       _applyBrightness(_brightness);
+      if (_uiHidden) _setUiHidden(true); // Android can drop immersive mode
     }
   }
 
@@ -230,8 +251,11 @@ class _MagnifierPageState extends State<MagnifierPage>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _viewport(),
-            Align(alignment: Alignment.bottomCenter, child: _controls()),
+            RotatedBox(quarterTurns: _quarterTurns, child: _viewport()),
+            if (_uiHidden)
+              Align(alignment: Alignment.topRight, child: _showUiButton())
+            else
+              Align(alignment: Alignment.bottomCenter, child: _controls()),
           ],
         ),
       ),
@@ -243,9 +267,11 @@ class _MagnifierPageState extends State<MagnifierPage>
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text('Camera error:\n$_error',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.redAccent)),
+          child: Text(
+            'Camera error:\n$_error',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.redAccent),
+          ),
         ),
       );
     }
@@ -262,23 +288,25 @@ class _MagnifierPageState extends State<MagnifierPage>
       return const Center(child: CircularProgressIndicator());
     }
 
-    return GestureDetector(
-      onScaleStart: (_) => _baseZoom = _zoom,
-      onScaleUpdate: (d) {
-        if (d.pointerCount < 2) return;
-        _setZoom(_baseZoom * d.scale);
-      },
-      onScaleEnd: (_) => _save(),
-      onTapUp: (d) async {
-        // tap to refocus on that point
-        final size = context.size;
-        if (size == null) return;
-        await c.setFocusPoint(Offset(
-          d.localPosition.dx / size.width,
-          d.localPosition.dy / size.height,
-        ));
-      },
-      child: CameraPreview(c),
+    return LayoutBuilder(
+      builder: (context, box) => GestureDetector(
+        onScaleStart: (_) => _baseZoom = _zoom,
+        onScaleUpdate: (d) {
+          if (d.pointerCount < 2) return;
+          _setZoom(_baseZoom * d.scale);
+        },
+        onScaleEnd: (_) => _save(),
+        onTapUp: (d) async {
+          // tap to refocus on that point
+          await c.setFocusPoint(
+            Offset(
+              d.localPosition.dx / box.maxWidth,
+              d.localPosition.dy / box.maxHeight,
+            ),
+          );
+        },
+        child: CameraPreview(c),
+      ),
     );
   }
 
@@ -312,7 +340,6 @@ class _MagnifierPageState extends State<MagnifierPage>
           ),
           const SizedBox(height: 4),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               _bigButton(
                 icon: _torch ? Icons.flashlight_on : Icons.flashlight_off,
@@ -325,6 +352,18 @@ class _MagnifierPageState extends State<MagnifierPage>
                 label: _frozen == null ? 'Freeze' : 'Live',
                 active: _frozen != null,
                 onTap: _toggleFreeze,
+              ),
+              _bigButton(
+                icon: Icons.rotate_right,
+                label: 'Rotate',
+                active: _quarterTurns != 0,
+                onTap: _rotate,
+              ),
+              _bigButton(
+                icon: Icons.visibility_off,
+                label: 'Hide',
+                active: false,
+                onTap: () => _setUiHidden(true),
               ),
             ],
           ),
@@ -354,10 +393,7 @@ class _MagnifierPageState extends State<MagnifierPage>
             onChangeEnd: (_) => onEnd(),
           ),
         ),
-        SizedBox(
-          width: 52,
-          child: Text(label, textAlign: TextAlign.right),
-        ),
+        SizedBox(width: 52, child: Text(label, textAlign: TextAlign.right)),
       ],
     );
   }
@@ -368,14 +404,44 @@ class _MagnifierPageState extends State<MagnifierPage>
     required bool active,
     required VoidCallback onTap,
   }) {
-    return ElevatedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon),
-      label: Text(label),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: active ? Colors.amber.shade700 : Colors.grey.shade800,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: ElevatedButton(
+          onPressed: onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: active
+                ? Colors.amber.shade700
+                : Colors.grey.shade800,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [Icon(icon), const SizedBox(height: 2), Text(label)],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Shown in the corner while the controls are hidden; big enough to find
+  // by feel, faint enough not to cover the picture.
+  Widget _showUiButton() {
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: IconButton.filled(
+        iconSize: 32,
+        onPressed: () => _setUiHidden(false),
+        icon: const Icon(Icons.visibility),
+        tooltip: 'Show controls',
+        style: IconButton.styleFrom(
+          backgroundColor: const Color(0x66000000),
+          foregroundColor: Colors.white70,
+        ),
       ),
     );
   }
