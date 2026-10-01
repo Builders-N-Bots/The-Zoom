@@ -124,5 +124,7 @@ app is open.
 
 Push to any branch and the `Build APK` workflow
 (`.github/workflows/build-apk.yml`) analyzes, tests and builds a release
-arm64 APK on GitHub's runners. Download it from the run's **Artifacts**
-section (`magnifier-release-apk`), copy it to the phone, and install.
+arm64 APK on GitHub's runners and publishes it as a pre-release. On the
+repo page open **Releases**, pick the newest `Magnifier APK #…`, download the
+`.apk` under Assets, and install it. (It used to upload an Actions artifact,
+but those count against the account's storage quota, which filled up.)
