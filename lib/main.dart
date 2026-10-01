@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -59,6 +60,12 @@ class _MagnifierPageState extends State<MagnifierPage>
   double _baseZoom = 1.0;
   bool _ready = false;
   bool _uiHidden = false;
+
+  // Focus: where the last tap/long-press landed (in preview pixels), whether
+  // focus + exposure are locked there, and a timer that fades the ring.
+  Offset? _focusSpot;
+  bool _focusLocked = false;
+  Timer? _focusRingTimer;
   String? _error;
 
   static const _kZoom = 'zoom';
@@ -141,6 +148,9 @@ class _MagnifierPageState extends State<MagnifierPage>
       setState(() {
         _controller = c;
         _ready = true;
+        // a fresh controller starts in auto focus, so any lock is gone
+        _focusLocked = false;
+        _focusSpot = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -199,6 +209,83 @@ class _MagnifierPageState extends State<MagnifierPage>
     }
   }
 
+  // ---------- focus ----------
+
+  // Point focus and metering at [spot] (normalised 0-1 within the preview).
+  Future<void> _meterAt(CameraController c, Offset spot) async {
+    if (c.value.focusPointSupported) await c.setFocusPoint(spot);
+    if (c.value.exposurePointSupported) await c.setExposurePoint(spot);
+  }
+
+  // Tap: focus on that spot, like tapping in the stock camera. If focus was
+  // locked, a tap releases the lock first.
+  Future<void> _tapFocus(CameraController c, Offset local, Size box) async {
+    _showFocusRing(local, locked: false);
+    try {
+      if (_focusLocked) {
+        await c.setFocusMode(FocusMode.auto);
+        await c.setExposureMode(ExposureMode.auto);
+      }
+      await _meterAt(c, _normalise(local, box));
+    } catch (_) {
+      // some devices reject metering points; plain autofocus still runs
+    }
+  }
+
+  // Long-press: focus on that spot, let it settle, then hold it there (AF/AE
+  // lock) so the picture stays sharp while the phone or page moves slightly.
+  Future<void> _lockFocus(CameraController c, Offset local, Size box) async {
+    HapticFeedback.mediumImpact();
+    _showFocusRing(local, locked: true);
+    try {
+      await c.setFocusMode(FocusMode.auto);
+      await c.setExposureMode(ExposureMode.auto);
+      await _meterAt(c, _normalise(local, box));
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted || !_focusLocked) return; // tapped away meanwhile
+      await c.setFocusMode(FocusMode.locked);
+      await c.setExposureMode(ExposureMode.locked);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _focusLocked = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Focus lock failed: $e')));
+    }
+  }
+
+  Future<void> _unlockFocus() async {
+    final c = _controller;
+    _focusRingTimer?.cancel();
+    setState(() {
+      _focusLocked = false;
+      _focusSpot = null;
+    });
+    if (c == null) return;
+    try {
+      await c.setFocusMode(FocusMode.auto);
+      await c.setExposureMode(ExposureMode.auto);
+    } catch (_) {}
+  }
+
+  Offset _normalise(Offset local, Size box) => Offset(
+        (local.dx / box.width).clamp(0.0, 1.0),
+        (local.dy / box.height).clamp(0.0, 1.0),
+      );
+
+  void _showFocusRing(Offset local, {required bool locked}) {
+    _focusRingTimer?.cancel();
+    setState(() {
+      _focusSpot = local;
+      _focusLocked = locked;
+    });
+    // an unlocked ring fades out; a locked one stays to show where it's held
+    if (!locked) {
+      _focusRingTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted && !_focusLocked) setState(() => _focusSpot = null);
+      });
+    }
+  }
+
   // ---------- view ----------
 
   Future<void> _rotate() async {
@@ -237,6 +324,7 @@ class _MagnifierPageState extends State<MagnifierPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     WakelockPlus.disable();
+    _focusRingTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -289,23 +377,64 @@ class _MagnifierPageState extends State<MagnifierPage>
     }
 
     return LayoutBuilder(
-      builder: (context, box) => GestureDetector(
-        onScaleStart: (_) => _baseZoom = _zoom,
-        onScaleUpdate: (d) {
-          if (d.pointerCount < 2) return;
-          _setZoom(_baseZoom * d.scale);
-        },
-        onScaleEnd: (_) => _save(),
-        onTapUp: (d) async {
-          // tap to refocus on that point
-          await c.setFocusPoint(
-            Offset(
-              d.localPosition.dx / box.maxWidth,
-              d.localPosition.dy / box.maxHeight,
-            ),
-          );
-        },
-        child: CameraPreview(c),
+      builder: (context, box) {
+        final size = Size(box.maxWidth, box.maxHeight);
+        return GestureDetector(
+          onScaleStart: (_) => _baseZoom = _zoom,
+          onScaleUpdate: (d) {
+            if (d.pointerCount < 2) return;
+            _setZoom(_baseZoom * d.scale);
+          },
+          onScaleEnd: (_) => _save(),
+          onTapUp: (d) => _tapFocus(c, d.localPosition, size),
+          onLongPressStart: (d) => _lockFocus(c, d.localPosition, size),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CameraPreview(c),
+              if (_focusSpot != null)
+                Positioned(
+                  left: _focusSpot!.dx - _kRing / 2,
+                  top: _focusSpot!.dy - _kRing / 2,
+                  child: IgnorePointer(child: _focusRing()),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static const double _kRing = 88;
+
+  Widget _focusRing() {
+    final color = _focusLocked ? Colors.amber : Colors.white;
+    return Container(
+      width: _kRing,
+      height: _kRing,
+      decoration: BoxDecoration(
+        border: Border.all(color: color, width: 3),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: _focusLocked
+          ? Align(
+              alignment: Alignment.topCenter,
+              child: Icon(Icons.lock, size: 18, color: color),
+            )
+          : null,
+    );
+  }
+
+  // Shown above the controls while focus is locked; tapping it releases.
+  Widget _lockBadge() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: ActionChip(
+        avatar: const Icon(Icons.lock, size: 18, color: Colors.black),
+        label: const Text('Focus locked - tap to unlock',
+            style: TextStyle(color: Colors.black)),
+        backgroundColor: Colors.amber,
+        onPressed: _unlockFocus,
       ),
     );
   }
@@ -317,6 +446,7 @@ class _MagnifierPageState extends State<MagnifierPage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (_focusLocked && _frozen == null) _lockBadge(),
           _sliderRow(
             icon: Icons.search,
             label: '${_zoom.toStringAsFixed(1)}x',
@@ -410,9 +540,8 @@ class _MagnifierPageState extends State<MagnifierPage>
         child: ElevatedButton(
           onPressed: onTap,
           style: ElevatedButton.styleFrom(
-            backgroundColor: active
-                ? Colors.amber.shade700
-                : Colors.grey.shade800,
+            backgroundColor:
+                active ? Colors.amber.shade700 : Colors.grey.shade800,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 10),
             shape: RoundedRectangleBorder(

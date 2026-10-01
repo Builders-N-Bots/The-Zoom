@@ -90,7 +90,8 @@ flutter build apk --release --target-platform android-arm64
 |---|---|
 | Pinch on preview | Digital zoom, 1x up to the sensor max (~4x on S8) |
 | Zoom slider | Same thing, one-handed |
-| Tap preview | Refocus on that point |
+| Tap preview | Focus and meter on that spot (white ring) |
+| Long-press preview | Lock focus + exposure on that spot (amber ring); tap anywhere or the badge to unlock |
 | Light | Torch on/off |
 | Freeze | Snaps a still and holds it — then pinch that still for extra zoom |
 | Brightness slider | App-level screen brightness |
