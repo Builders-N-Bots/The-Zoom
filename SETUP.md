@@ -95,6 +95,8 @@ flutter build apk --release --target-platform android-arm64
 | Light | Torch on/off |
 | Freeze | Snaps a still and holds it — then pinch that still for extra zoom |
 | Brightness slider | App-level screen brightness |
+| Detail | Contrast boost on the live view; also sharpens the freeze frame (saved, persisted) |
+| Save | Saves the freeze frame (sharpened if Detail is on) to the Gallery, album "Magnifier" |
 | Rotate | Turns the view 90° clockwise each tap (live and frozen) |
 | Hide | Hides the controls and system bars; the faint eye button top-right brings them back |
 

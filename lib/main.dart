@@ -1,15 +1,44 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
+import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 late List<CameraDescription> cameras;
+
+// Sharpens the JPEG at [src] into [dst]. Runs in a background isolate: a
+// full-size photo takes a second or two, which would freeze the UI otherwise.
+Future<void> writeSharpened(String src, String dst) async {
+  final decoded = img.decodeJpg(await File(src).readAsBytes());
+  if (decoded == null) throw const FormatException('could not read photo');
+  // apply the EXIF rotation to the pixels, since the re-encoded file has none
+  final upright = img.bakeOrientation(decoded);
+  final sharp = img.convolution(
+    upright,
+    filter: const [0, -1, 0, -1, 5, -1, 0, -1, 0],
+    amount: 0.8,
+  );
+  await File(dst).writeAsBytes(img.encodeJpg(sharp, quality: 92));
+}
+
+// Boosts contrast by [c] around mid-grey; makes pencil lines stand out.
+ColorFilter contrastFilter(double c) {
+  final t = (1 - c) * 128;
+  return ColorFilter.matrix([
+    c, 0, 0, 0, t, //
+    0, c, 0, 0, t, //
+    0, 0, c, 0, t, //
+    0, 0, 0, 1, 0, //
+  ]);
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +82,7 @@ class _MagnifierPageState extends State<MagnifierPage>
   double _brightness = 0.8;
   File? _frozen;
   int _quarterTurns = 0; // view rotation, 0-3 x 90° clockwise
+  bool _detail = false; // contrast boost live + sharpened still
 
   // Runtime-only
   double _minZoom = 1.0;
@@ -60,6 +90,11 @@ class _MagnifierPageState extends State<MagnifierPage>
   double _baseZoom = 1.0;
   bool _ready = false;
   bool _uiHidden = false;
+
+  // Sharpened copy of the current freeze frame (built when Detail is on).
+  File? _sharp;
+  bool _sharpening = false;
+  int _freezeId = 0; // bumps on every freeze so stale sharpen results drop
 
   // Focus: where the last tap/long-press landed (in preview pixels), whether
   // focus + exposure are locked there, and a timer that fades the ring.
@@ -73,6 +108,7 @@ class _MagnifierPageState extends State<MagnifierPage>
   static const _kBrightness = 'brightness';
   static const _kFrozenPath = 'frozenPath';
   static const _kTurns = 'quarterTurns';
+  static const _kDetail = 'detail';
 
   @override
   void initState() {
@@ -84,6 +120,7 @@ class _MagnifierPageState extends State<MagnifierPage>
 
   Future<void> _boot() async {
     await _restore();
+    _ensureSharp();
     await _initCamera();
   }
 
@@ -95,6 +132,7 @@ class _MagnifierPageState extends State<MagnifierPage>
     _torch = p.getBool(_kTorch) ?? false;
     _brightness = p.getDouble(_kBrightness) ?? 0.8;
     _quarterTurns = p.getInt(_kTurns) ?? 0;
+    _detail = p.getBool(_kDetail) ?? false;
 
     final path = p.getString(_kFrozenPath);
     if (path != null && File(path).existsSync()) {
@@ -111,6 +149,7 @@ class _MagnifierPageState extends State<MagnifierPage>
     await p.setBool(_kTorch, _torch);
     await p.setDouble(_kBrightness, _brightness);
     await p.setInt(_kTurns, _quarterTurns);
+    await p.setBool(_kDetail, _detail);
     if (_frozen != null) {
       await p.setString(_kFrozenPath, _frozen!.path);
     } else {
@@ -183,7 +222,11 @@ class _MagnifierPageState extends State<MagnifierPage>
 
   Future<void> _toggleFreeze() async {
     if (_frozen != null) {
-      setState(() => _frozen = null);
+      setState(() {
+        _frozen = null;
+        _sharp = null;
+        _freezeId++;
+      });
       await _save();
       return;
     }
@@ -200,7 +243,12 @@ class _MagnifierPageState extends State<MagnifierPage>
       imageCache.clear();
       imageCache.clearLiveImages();
       if (!mounted) return;
-      setState(() => _frozen = dest);
+      setState(() {
+        _frozen = dest;
+        _sharp = null;
+        _freezeId++;
+      });
+      _ensureSharp();
       await _save();
     } catch (e) {
       if (!mounted) return;
@@ -301,6 +349,61 @@ class _MagnifierPageState extends State<MagnifierPage>
     );
   }
 
+  // ---------- detail / save ----------
+
+  Future<void> _toggleDetail() async {
+    setState(() => _detail = !_detail);
+    _ensureSharp();
+    await _save();
+  }
+
+  // Builds the sharpened copy of the freeze frame if Detail wants one.
+  Future<void> _ensureSharp() async {
+    final frozen = _frozen;
+    if (!_detail || frozen == null || _sharp != null || _sharpening) return;
+    final id = _freezeId;
+    setState(() => _sharpening = true);
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final src = frozen.path;
+      final dst = '${dir.path}/frozen_sharp.jpg';
+      await Isolate.run(() => writeSharpened(src, dst));
+      imageCache.clear();
+      imageCache.clearLiveImages();
+      if (!mounted || id != _freezeId) return;
+      setState(() => _sharp = File(dst));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Sharpen failed: $e')));
+    } finally {
+      if (mounted) setState(() => _sharpening = false);
+      // a new freeze may have landed while this one was sharpening
+      if (mounted && id != _freezeId) _ensureSharp();
+    }
+  }
+
+  // Saves the freeze frame (sharpened, if Detail is on) to the Gallery.
+  Future<void> _saveToGallery() async {
+    final file = (_detail && _sharp != null) ? _sharp : _frozen;
+    if (file == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (!await Gal.hasAccess(toAlbum: true)) {
+        await Gal.requestAccess(toAlbum: true);
+      }
+      await Gal.putImage(file.path, album: 'Magnifier');
+      HapticFeedback.lightImpact();
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Saved to Gallery (Magnifier album)')));
+    } on GalException catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('Save failed: ${e.type.message}')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Save failed: $e')));
+    }
+  }
+
   // ---------- lifecycle ----------
 
   @override
@@ -365,9 +468,18 @@ class _MagnifierPageState extends State<MagnifierPage>
     }
 
     if (_frozen != null) {
-      return InteractiveViewer(
-        maxScale: 6,
-        child: Image.file(_frozen!, fit: BoxFit.contain, gaplessPlayback: true),
+      final shown = (_detail && _sharp != null) ? _sharp! : _frozen!;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          InteractiveViewer(
+            maxScale: 6,
+            child: _detailed(
+              Image.file(shown, fit: BoxFit.contain, gaplessPlayback: true),
+            ),
+          ),
+          if (_sharpening) const Center(child: CircularProgressIndicator()),
+        ],
       );
     }
 
@@ -391,7 +503,7 @@ class _MagnifierPageState extends State<MagnifierPage>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CameraPreview(c),
+              _detailed(CameraPreview(c)),
               if (_focusSpot != null)
                 Positioned(
                   left: _focusSpot!.dx - _kRing / 2,
@@ -404,6 +516,10 @@ class _MagnifierPageState extends State<MagnifierPage>
       },
     );
   }
+
+  Widget _detailed(Widget child) => _detail
+      ? ColorFiltered(colorFilter: contrastFilter(1.35), child: child)
+      : child;
 
   static const double _kRing = 88;
 
@@ -484,10 +600,28 @@ class _MagnifierPageState extends State<MagnifierPage>
                 onTap: _toggleFreeze,
               ),
               _bigButton(
+                icon: Icons.auto_fix_high,
+                label: 'Detail',
+                active: _detail,
+                onTap: _toggleDetail,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              _bigButton(
                 icon: Icons.rotate_right,
                 label: 'Rotate',
                 active: _quarterTurns != 0,
                 onTap: _rotate,
+              ),
+              _bigButton(
+                icon: Icons.save_alt,
+                label: 'Save',
+                active: false,
+                // only a freeze frame can be saved
+                onTap: _frozen == null ? null : _saveToGallery,
               ),
               _bigButton(
                 icon: Icons.visibility_off,
@@ -532,7 +666,7 @@ class _MagnifierPageState extends State<MagnifierPage>
     required IconData icon,
     required String label,
     required bool active,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
   }) {
     return Expanded(
       child: Padding(
@@ -543,6 +677,8 @@ class _MagnifierPageState extends State<MagnifierPage>
             backgroundColor:
                 active ? Colors.amber.shade700 : Colors.grey.shade800,
             foregroundColor: Colors.white,
+            disabledBackgroundColor: Colors.grey.shade900,
+            disabledForegroundColor: Colors.white38,
             padding: const EdgeInsets.symmetric(vertical: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
