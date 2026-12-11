@@ -1,10 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Saving to the Gallery (gal) on Android 9 and below (the S8 is on 9). Must stay
-         28: camera_android_camerax declares the same permission with 28 and the
-         manifest merger rejects a different value. -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- Saving to the Gallery (gal) on Android 10 and below: gal 2.3.3 writes by
+         file path through API 29. camera_android_camerax declares the same
+         permission capped at 28, so tools:replace sets the merged cap to 29. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <!-- The camera plugin (camera_android_camerax) declares RECORD_AUDIO for

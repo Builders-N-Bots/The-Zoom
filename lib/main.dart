@@ -396,8 +396,11 @@ class _MagnifierPageState extends State<MagnifierPage>
     if (file == null) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      if (!await Gal.hasAccess(toAlbum: true)) {
-        await Gal.requestAccess(toAlbum: true);
+      if (!await Gal.hasAccess(toAlbum: true) &&
+          !await Gal.requestAccess(toAlbum: true)) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('Save needs storage permission (Settings > Apps > The Zoom).')));
+        return;
       }
       await Gal.putImage(file.path, album: 'Magnifier');
       HapticFeedback.lightImpact();
