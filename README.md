@@ -47,7 +47,7 @@ Third-party packages keep their own licenses: mostly BSD-3-Clause (Flutter and i
 
 - Every push runs the **Build APK** workflow: analyze, test, a release APK and an app bundle, as downloadable artifacts.
 - Locally, with Flutter and Java 17: `flutter pub get`, then `flutter build apk --release --target-platform android-arm64`. Notes and known gotchas: [SETUP.md](SETUP.md).
-- What the app must and must not do: [SPEC.md](SPEC.md). Google Play answers: [docs/play-store/CHECKLIST.md](docs/play-store/CHECKLIST.md).
+- What the app must and must not do: [SPEC.md](SPEC.md). Google Play answers: [docs/play-store/CHECKLIST.md](docs/play-store/CHECKLIST.md); Console steps: [docs/play-store/HANDOFF.md](docs/play-store/HANDOFF.md).
 
 ## Built with
 
