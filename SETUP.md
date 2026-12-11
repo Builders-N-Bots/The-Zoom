@@ -90,12 +90,17 @@ flutter build apk --release --target-platform android-arm64
 |---|---|
 | Pinch on preview | Digital zoom, 1x up to the sensor max (~4x on S8) |
 | Zoom slider | Same thing, one-handed |
-| Tap preview | Refocus on that point |
+| Tap preview | Focus and meter on that spot (white ring) |
+| Long-press preview | Lock focus + exposure on that spot (amber ring); tap anywhere or the badge to unlock |
 | Light | Torch on/off |
 | Freeze | Snaps a still and holds it — then pinch that still for extra zoom |
 | Brightness slider | App-level screen brightness |
+| Detail | Contrast boost on the live view; also sharpens the freeze frame (saved, persisted) |
+| Save | Saves the freeze frame (sharpened if Detail is on) to the Gallery, album "Magnifier" |
+| Rotate | Turns the view 90° clockwise each tap (live and frozen) |
+| Hide | Hides the controls and system bars; the faint eye button top-right brings them back |
 
-Everything (zoom, torch, brightness, the frozen image) is written to
+Everything (zoom, torch, brightness, rotation, the frozen image) is written to
 `SharedPreferences` and restored on next launch. Screen stays awake while the
 app is open.
 
@@ -128,5 +133,6 @@ app is open.
 
 Push to any branch and the `Build APK` workflow
 (`.github/workflows/build-apk.yml`) analyzes, tests and builds a release
-arm64 APK on GitHub's runners. Download it from the run's **Artifacts**
-section (`magnifier-release-apk`), copy it to the phone, and install.
+arm64 APK and an app bundle on GitHub's runners, as run artifacts. (Pre-release
+publishing was dropped for the public repo: public repos have free artifact
+storage, and a release per push would flood the Releases page.)

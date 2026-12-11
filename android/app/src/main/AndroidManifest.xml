@@ -1,14 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Saving to the Gallery (gal) on Android 9 and below (the S8 is on 9). Must stay
+         28: camera_android_camerax declares the same permission with 28 and the
+         manifest merger rejects a different value. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
-    <!-- The camera plugin (camera_android_camerax) declares these for video
-         recording. The Zoom never records audio or writes shared storage, so
-         they are stripped from the merged manifest. Store disclosures depend
-         on this: see docs/play-store/CHECKLIST.md. -->
+    <!-- The camera plugin (camera_android_camerax) declares RECORD_AUDIO for
+         video. The Zoom never records audio, so it is stripped from the merged
+         manifest. Store disclosures depend on this: docs/play-store/CHECKLIST.md. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <!-- Added by the manifest merger (implied by a library); CI caught it. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <application
@@ -16,7 +18,8 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

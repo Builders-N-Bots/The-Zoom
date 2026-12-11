@@ -42,9 +42,10 @@ jobs:
 
       # Store-disclosure evidence: the merged release manifest's permissions.
       # docs/play-store/CHECKLIST.md is only true while this list is exactly
-      # CAMERA. Any other permission fails the build so nobody ships a
+      # CAMERA + WRITE_EXTERNAL_STORAGE capped at API 28 (Save to Gallery on
+      # Android 9 and below). Any other permission fails the build so nobody ships a
       # Data safety form that no longer matches the app.
-      - name: Check release permissions (must be CAMERA only)
+      - name: Check release permissions (CAMERA + storage on Android 9 and below only)
         run: |
           set -euo pipefail
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
@@ -56,7 +57,9 @@ jobs:
           GOT=$(grep '^uses-permission' permissions.txt \
             | sed -E "s/.*name='([^']+)'.*/\\1/" | grep -v "^$PKG\\." | sort -u | xargs)
           echo "Permissions: $GOT"
-          [ "$GOT" = "android.permission.CAMERA" ] || {
+          grep -q "name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'" permissions.txt || {
+            echo "::error::WRITE_EXTERNAL_STORAGE must be capped at maxSdkVersion 28."; exit 1; }
+          [ "$GOT" = "android.permission.CAMERA android.permission.WRITE_EXTERNAL_STORAGE" ] || {
             echo "::error::Release permissions changed: $GOT. Update docs/play-store/CHECKLIST.md and PRIVACY.md, then this check."; exit 1; }
           "$AAPT2" dump badging "$APK" | grep -E "^package:|targetSdkVersion|sdkVersion"
 
