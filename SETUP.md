@@ -109,9 +109,15 @@ app is open.
   calls `setApplicationScreenBrightness(v)` — `setScreenBrightness` still
   exists in 2.x but is `@Deprecated`, which is enough to fail `flutter analyze`.
   Do not pin this back to 1.x.
-- **Release APK is signed with the debug key.** That is what `flutter create`
-  sets up, and it is fine for sideloading onto your own phone. It is not
-  suitable for the Play Store.
+- **Release signing.** With no upload key set, release builds fall back to the
+  debug key: fine for sideloading, rejected by Google Play. For Play, put the
+  upload key in `android/key.properties` (git-ignored: `storeFile`,
+  `storePassword`, `keyAlias`, `keyPassword`) or set the CI secrets
+  `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`,
+  `UPLOAD_KEY_PASSWORD`. Never commit the key or its passwords.
+- **App ID changed** from `com.loomi.magnifier` to `com.buildersnbots.thezoom`
+  for the store. Android treats it as a new app: uninstall the old sideloaded
+  build first (its saved settings do not carry over).
 - **Digital zoom is a crop.** Past ~3x on the S8 it gets soft. The Freeze
   button is the better move for detail: capture at 1–2x, then pinch the still.
 - **Camera restarts on resume.** Backgrounding the app disposes the camera

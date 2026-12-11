@@ -36,6 +36,57 @@ jobs:
       - name: Build release APK (arm64)
         run: flutter build apk --release --target-platform android-arm64
 
+      # Store-disclosure evidence: the merged release manifest's permissions.
+      # docs/play-store/CHECKLIST.md is only true while this list is exactly
+      # CAMERA. Any other permission fails the build so nobody ships a
+      # Data safety form that no longer matches the app.
+      - name: Check release permissions (must be CAMERA only)
+        run: |
+          set -euo pipefail
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT2" dump permissions "$APK" | tee permissions.txt
+          PKG=$("$AAPT2" dump packagename "$APK")
+          # Ignore the app's own internal permission (AndroidX adds
+          # <pkg>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION; never user-facing).
+          GOT=$(grep '^uses-permission' permissions.txt \
+            | sed -E "s/.*name='([^']+)'.*/\\1/" | grep -v "^$PKG\\." | sort -u | xargs)
+          echo "Permissions: $GOT"
+          [ "$GOT" = "android.permission.CAMERA" ] || {
+            echo "::error::Release permissions changed: $GOT. Update docs/play-store/CHECKLIST.md and PRIVACY.md, then this check."; exit 1; }
+          "$AAPT2" dump badging "$APK" | grep -E "^package:|targetSdkVersion|sdkVersion"
+
+      - name: Check 16 KB page alignment (Play requirement)
+        run: |
+          set -euo pipefail
+          ZIPALIGN=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)zipalign
+          "$ZIPALIGN" -c -P 16 -v 4 build/app/outputs/flutter-apk/app-release.apk | tail -3
+
+      - name: Build release app bundle (for Google Play)
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${UPLOAD_KEYSTORE_BASE64}" ]; then
+            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks"
+            echo "Signing with the upload key from repository secrets."
+          else
+            echo "::warning::No upload key secrets set: this bundle is debug-signed and Google Play will reject it."
+          fi
+          flutter build appbundle --release
+          rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-zoom-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
