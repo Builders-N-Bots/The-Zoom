@@ -1,5 +1,5 @@
 name: magnifier
-description: Camera magnifier with zoom, torch, freeze-frame and persistent state.
+description: The Zoom — a camera magnifier with zoom, light, freeze-frame and brightness. No accounts, no internet, no ads.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -14,6 +14,8 @@ dependencies:
   path_provider: ^2.1.4
   wakelock_plus: ^1.2.8
   screen_brightness: ^2.1.11
+  gal: ^2.3.3
+  image: ^4.10.1
 
 dev_dependencies:
   flutter_test:

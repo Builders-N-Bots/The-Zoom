@@ -90,12 +90,17 @@ flutter build apk --release --target-platform android-arm64
 |---|---|
 | Pinch on preview | Digital zoom, 1x up to the sensor max (~4x on S8) |
 | Zoom slider | Same thing, one-handed |
-| Tap preview | Refocus on that point |
+| Tap preview | Focus and meter on that spot (white ring) |
+| Long-press preview | Lock focus + exposure on that spot (amber ring); tap anywhere or the badge to unlock |
 | Light | Torch on/off |
 | Freeze | Snaps a still and holds it — then pinch that still for extra zoom |
 | Brightness slider | App-level screen brightness |
+| Detail | Contrast boost on the live view; also sharpens the freeze frame (saved, persisted) |
+| Save | Saves the freeze frame (sharpened if Detail is on) to the Gallery, album "Magnifier" |
+| Rotate | Turns the view 90° clockwise each tap (live and frozen) |
+| Hide | Hides the controls and system bars; the faint eye button top-right brings them back |
 
-Everything (zoom, torch, brightness, the frozen image) is written to
+Everything (zoom, torch, brightness, rotation, the frozen image) is written to
 `SharedPreferences` and restored on next launch. Screen stays awake while the
 app is open.
 
@@ -109,9 +114,15 @@ app is open.
   calls `setApplicationScreenBrightness(v)` — `setScreenBrightness` still
   exists in 2.x but is `@Deprecated`, which is enough to fail `flutter analyze`.
   Do not pin this back to 1.x.
-- **Release APK is signed with the debug key.** That is what `flutter create`
-  sets up, and it is fine for sideloading onto your own phone. It is not
-  suitable for the Play Store.
+- **Release signing.** With no upload key set, release builds fall back to the
+  debug key: fine for sideloading, rejected by Google Play. For Play, put the
+  upload key in `android/key.properties` (git-ignored: `storeFile`,
+  `storePassword`, `keyAlias`, `keyPassword`) or set the CI secrets
+  `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`,
+  `UPLOAD_KEY_PASSWORD`. Never commit the key or its passwords.
+- **App ID changed** from `com.loomi.magnifier` to `com.buildersnbots.thezoom`
+  for the store. Android treats it as a new app: uninstall the old sideloaded
+  build first (its saved settings do not carry over).
 - **Digital zoom is a crop.** Past ~3x on the S8 it gets soft. The Freeze
   button is the better move for detail: capture at 1–2x, then pinch the still.
 - **Camera restarts on resume.** Backgrounding the app disposes the camera
@@ -122,5 +133,6 @@ app is open.
 
 Push to any branch and the `Build APK` workflow
 (`.github/workflows/build-apk.yml`) analyzes, tests and builds a release
-arm64 APK on GitHub's runners. Download it from the run's **Artifacts**
-section (`magnifier-release-apk`), copy it to the phone, and install.
+arm64 APK and an app bundle on GitHub's runners, as run artifacts. (Pre-release
+publishing was dropped for the public repo: public repos have free artifact
+storage, and a release per push would flood the Releases page.)

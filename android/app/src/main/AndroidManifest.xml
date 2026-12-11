@@ -1,11 +1,27 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Saving to the Gallery (gal) on Android 10 and below: gal 2.3.3 writes by
+         file path through API 29. camera_android_camerax declares the same
+         permission capped at 28, so tools:replace sets the merged cap to 29. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <!-- The camera plugin (camera_android_camerax) declares RECORD_AUDIO for
+         video. The Zoom never records audio, so it is stripped from the merged
+         manifest. Store disclosures depend on this: docs/play-store/CHECKLIST.md. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <!-- Added by the manifest merger (implied by a library); CI caught it. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <application
-        android:label="magnifier"
+        android:label="The Zoom"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
