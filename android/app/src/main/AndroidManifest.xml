@@ -9,6 +9,8 @@
          on this: see docs/play-store/CHECKLIST.md. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Added by the manifest merger (implied by a library); CI caught it. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <application
         android:label="The Zoom"
         android:allowBackup="false"
