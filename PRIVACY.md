@@ -10,7 +10,7 @@ The Zoom does not collect, send or share any of your data. It has no internet pe
 
 | What | Why | Where it goes |
 |---|---|---|
-| Camera | To show the magnified live picture, and to take one still picture when you press **Freeze**. | The live picture is shown on screen only. The frozen still is saved as one file inside the app's private storage on your phone, and is replaced the next time you press Freeze. |
+| Camera | To show the magnified live picture, and to take one still picture when you press **Freeze**. | The live picture is shown on screen only. The frozen still is saved as one file inside the app's private storage on your phone, and is replaced the next time you press Freeze. The camera's temporary copy is deleted straight away. |
 | Flashlight (torch) | The **Light** button. | Nowhere. |
 | Screen brightness and keep-screen-on | So you can read comfortably while magnifying. Changes apply only while the app is open. | Nowhere. |
 | App settings (zoom level, light on/off, brightness, the frozen picture's file location) | So the app opens the way you left it. | Saved inside the app's private storage on your phone. |

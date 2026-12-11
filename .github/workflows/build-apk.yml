@@ -19,6 +19,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: Flutter 3.50 deprecates package:flutter/material.dart, which
+          # fails `flutter analyze`. 3.47.6 is the last version this app built
+          # green on (run 37115184893). Move up deliberately, not by surprise.
+          flutter-version: 3.47.6
           cache: true
 
       - name: Show toolchain
@@ -56,7 +60,9 @@ jobs:
             echo "::error::Release permissions changed: $GOT. Update docs/play-store/CHECKLIST.md and PRIVACY.md, then this check."; exit 1; }
           "$AAPT2" dump badging "$APK" | grep -E "^package:|targetSdkVersion|sdkVersion"
 
-      - name: Check 16 KB page alignment (Play requirement)
+      # Zip-level check only; Play Console's bundle explorer also reports
+      # 16 KB native-library compatibility after upload.
+      - name: Check 16 KB zip alignment
         run: |
           set -euo pipefail
           ZIPALIGN=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)zipalign
@@ -68,22 +74,25 @@ jobs:
           UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
           UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        id: aab
         run: |
           set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
           if [ -n "${UPLOAD_KEYSTORE_BASE64}" ]; then
             echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
             export UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks"
             echo "Signing with the upload key from repository secrets."
+            echo "name=the-zoom-release-aab-UPLOAD-SIGNED" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::No upload key secrets set: this bundle is debug-signed and Google Play will reject it."
+            echo "name=the-zoom-aab-DEBUG-SIGNED-not-for-play" >> "$GITHUB_OUTPUT"
           fi
           flutter build appbundle --release
-          rm -f "$RUNNER_TEMP/upload.jks"
 
       - name: Upload app bundle
         uses: actions/upload-artifact@v4
         with:
-          name: the-zoom-release-aab
+          name: ${{ steps.aab.outputs.name }}
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 

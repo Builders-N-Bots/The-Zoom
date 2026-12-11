@@ -181,6 +181,13 @@ class _MagnifierPageState extends State<MagnifierPage>
       final dir = await getApplicationDocumentsDirectory();
       final dest = File('${dir.path}/frozen.jpg');
       await File(shot.path).copy(dest.path);
+      // The camera plugin writes each capture to the app cache and never
+      // deletes it; remove it so only frozen.jpg is kept (PRIVACY.md).
+      try {
+        await File(shot.path).delete();
+      } on FileSystemException catch (e) {
+        debugPrint('Could not delete temp capture ${shot.path}: $e');
+      }
       // bust Flutter's image cache so the new file actually shows
       imageCache.clear();
       imageCache.clearLiveImages();

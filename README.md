@@ -28,7 +28,7 @@ This code is **source-available under the [PolyForm Noncommercial License 1.0.0]
 - This is **not "open source"** in the OSI sense, because open-source licenses must allow commercial use. It is free and open to read, but not free to profit from.
 - Want to use it commercially? Ask: open an issue on this repo.
 
-Third-party Flutter packages keep their own licenses (BSD-3-Clause and MIT); see `pubspec.lock` for the list.
+Third-party packages keep their own licenses: mostly BSD-3-Clause (Flutter and its plugins), MIT, and Apache-2.0 (AndroidX CameraX, Guava); `dbus`, used only on Linux, is MPL-2.0. See `pubspec.lock` for the list.
 
 ## Build it yourself
 

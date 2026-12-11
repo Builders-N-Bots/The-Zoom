@@ -7,10 +7,11 @@ Checked 2026-12-11 against Google's help pages linked at the bottom.
 
 | Claim | Evidence |
 |---|---|
-| Only permission is CAMERA | `android/app/src/main/AndroidManifest.xml` declares CAMERA and removes RECORD_AUDIO and WRITE_EXTERNAL_STORAGE (added by `camera_android_camerax` 0.6.30). Other plugins (`wakelock_plus` 1.8.0, `screen_brightness_android` 2.1.6, `shared_preferences_android` 2.4.28, `path_provider_android` 2.3.1, `package_info_plus` 10.2.1) declare no permissions in their `src/main` manifests. CI step "Check release permissions" fails the build if the merged release APK asks for anything but CAMERA. |
+| Only permission is CAMERA | `android/app/src/main/AndroidManifest.xml` declares CAMERA and removes RECORD_AUDIO and WRITE_EXTERNAL_STORAGE (added by `camera_android_camerax` 0.6.30). Other plugins (`wakelock_plus` 1.8.0, `screen_brightness_android` 2.1.6, `shared_preferences_android` 2.4.28, `package_info_plus` 10.2.1, and `jni`/`jni_flutter` 1.0.3, which `path_provider_android` 2.3.1 uses instead of its own Android code) declare no permissions in their `src/main` manifests. CI step "Check release permissions" fails the build if the merged release APK asks for anything but CAMERA. |
 | No internet | INTERNET is only in `src/debug` and `src/profile` manifests (Flutter dev tools), not in release; the CI check above proves the release APK lacks it. `lib/main.dart` has no network code. |
 | No SDKs that collect data | `pubspec.yaml` direct deps: camera, shared_preferences, path_provider, wakelock_plus, screen_brightness. No Firebase, analytics, ads, crash reporting. |
-| Data stays on device | `lib/main.dart`: settings in SharedPreferences; Freeze copies one picture to `getApplicationDocumentsDirectory()/frozen.jpg` (app-private). |
+| Data stays on device | `lib/main.dart`: settings in SharedPreferences; Freeze copies one picture to `getApplicationDocumentsDirectory()/frozen.jpg` (app-private) and deletes the camera plugin's temp copy in the app cache. |
+| No network in dependencies | `http` is only imported by `package_info_plus`'s web code; `package_info_plus` is pulled in by `wakelock_plus` for Linux only. No HttpURLConnection/Socket use in the plugins' Android code (Polariscope, 2026-12-11). |
 | No backup off device | `allowBackup="false"` plus `res/xml/data_extraction_rules.xml` excludes cloud backup and device transfer. |
 | No ads, no purchases | No ads SDK, no billing library in `pubspec.lock`. |
 
